@@ -1,0 +1,6 @@
+LIBRARY "EE2KDisplay.dll"
+EXPORTS
+  PIMGetName
+  PIMGetType
+  PIMIsValid
+  RPIMGetRasterizer
