@@ -1,0 +1,17 @@
+# build output
+*.o
+*.obj
+*.res
+*.exe
+*.dll
+*.zip
+# game data is never committed
+Data/
+*.ssa
+*.sst
+*.dat
+# logs and editor files
+*.log
+__pycache__/
+.DS_Store
+Thumbs.db

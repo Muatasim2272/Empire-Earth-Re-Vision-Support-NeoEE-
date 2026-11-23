@@ -2,6 +2,94 @@
 
 All versions of Empire Earth Re-Vision (called "Empire Earth 2K" before 3.0).
 
+## v3.10.0 - smarter computer players
+
+- New `computer.c`. The game's computer player takes about 125 settings from dbcpbehavior.dat, loaded once into a
+  table at 0x8cfa80 (0x38-byte records at their ID: +0x10 first value, +0x1c second, +0x30 a float); each computer
+  player copies them in its constructor (around 0x431740) when a match starts. Their names and help are the scenario
+  editor's "Set AI Variable" strings (Language.dll 28000 + ID, 28500 + ID); checked in the code for Epoch Frequency
+  (28, read by EECPCivilizationManager::SetNextEpochAdvanceTime) and Research Frequency (15, read by
+  EECPResearchManager::SetNextRandomResearchTime). When Start is pressed on a single player random map, Re-Vision
+  writes its values into the table and puts the game's own back once the match runs; network games are never
+  changed (every PC works out the computer players' moves itself).
+  - All matches: Epoch Frequency 20-30 min (50-70), Initial Attack Delay 12-20 (20-40), Attack Frequency 8-11
+    (14-17), Military Units to Train 20 % (10 %), Research Frequency 50 s (100), Capitol Upgrade 30 min (60),
+    Attack for Revenge 40 % (10), Attack to Claim Resource 30 % (20), Expansion Timer 300/200 s (600/400),
+    Resource Drop-off Distance 25 (36).
+  - Nomad: Town Center Upgrade Timer 1 min, Capitol Upgrade Timer 8 min (a computer player in Nomad built only
+    settlements and stayed at 5 citizens). Regicide: Hero Usage 0 (no king in attack groups), Town Guard 70 %.
+- Allies: EEMSendFlare's handler (0x4bd6db) calls player vtable +0x98 for each of the sender's allies (the vector at
+  player +0x884); EEComputerPlayer's (0x43d724) hands the place to its EECPCombatManager, which sends a share of its
+  army. Re-Vision builds the same flare (0x659ca2, tiles x/y) and runs the handler when this player is attacked
+  (matchinfo.c's attack alerts, one every 40 s), and hooks the flare and in-game chat handlers (vtable slots
+  0x828674, 0x829394): an ally answers a flare in the chat, and a chat line asking for a resource ("send 300 wood")
+  moves up to a third of an ally's stock (player +0xaf8) to this player, once per resource every 90 s.
+- Chat: a line in the game's chat from a computer player through the chat panel's add (0x661e91: colour +0x438,
+  name +0x24, text) - on a new age (statistic 12), a lost Capitol, heavy losses, buildings razed, giving up.
+- `[Computer] Enabled / Chat / Allies` (all 1). Tests: `[Debug] CpWatch=1` logs every player's units, buildings,
+  age and stock each game minute; `CpChatTest=1` makes computer players speak every 30 s.
+
+## v3.9.9 - one launcher for every copy, the game's own age price, resource rates
+
+- Launcher: a game picker under the header (four cards: Empire Earth GOG / Gold, The Art of Conquest, NeoEE's Empire
+  Earth, NeoEE's The Art of Conquest). Each copy keeps its own launcher next to its game and its own settings; each
+  launcher writes its folder to `HKCU\Software\Re-Vision\Copies` (EE, AoC, NeoEE, NeoAoC). The picker reads those,
+  the copies Setup registered in Windows' Apps list, NeoEE's usual folders and the folders next to each copy (The Art
+  of Conquest sits beside Empire Earth). Picking another copy saves these settings and opens that copy's launcher in
+  the same place (`--here --at x y`). `HKCU\Software\Re-Vision\Last` is the copy picked or played last; a launcher
+  started without `--here` (the shortcut) opens that copy's launcher instead. One shortcut, "Empire Earth Re-Vision"
+  (the "(NeoEE)" one is removed); the uninstaller points it at another copy that still has Re-Vision.
+- The Art of Conquest: ee2k_aoc.ps1 copies the launcher next to EE-AOC.exe. There it shows the renderer's settings
+  only (no screen size, HUD size or Engineer: no Re-Vision menus there), uses `Software\SSSI|Neo\Art of Conquest`
+  and Play starts EE-AOC.exe. The window is made smaller when the screen is too short for it.
+- Next-age tooltip: the price is the game's own (the tech's node in the player's tree, 0x4019a1, its cost for each
+  resource through the node's vtable[3] and the player's modifier at vtable+0x6c) - it can differ from
+  dbtechtree.dat. While the age is researched: the percentage and the time left (the Town Center's / Capitol's time
+  left at +0x27c over the tech's build time), "about m:ss left at this game speed".
+- Resource tooltip: point at a number in the resource bar: gathered per minute of game time (the game's own
+  gathered statistics, sampled every 5 s of game time) and a bar for each of the last five minutes.
+- Game modes: the Mode list also uses the Windows pointer (GetCursorPos mapped to the game's picture) when the game's
+  own cursor does not move (NeoEE's copy); the first clicks on the setup screen are logged.
+- Notices: sized to their text, anti-aliased round corners; a mode's rule notice once, when the match begins.
+- Match report: the spaced-out title ("VICTORY", "DEFEAT") is measured with its letter spacing, so it is centred
+  and no longer clipped.
+
+## v3.9.8 - game modes: Fast Start, Nomad, Regicide
+
+- A "Mode" list on the game setup screen, drawn by the renderer under the game's own "Game Unit Limit" (found by its
+  label as the game draws it; the rows' spacing from "Ending Age"), after the text of that DC session. Click, pick,
+  a rule box in the right-hand column. The choice is kept in `[Modes] Choice` and used when Start is pressed on a
+  Random Map setup (EEUIELEStart; the screen's opening events tell single player, host and client apart).
+- How a mode reaches the map: every random map includes "Common\Common Initial Units" or "Common\Tourney Common
+  Initial Units", which place each player's starting units. The map generator plugin (Default.dll, loaded by the
+  engine with LoadLibraryExA for each use) reads them with fopen; with a mode, Re-Vision hands it the mode's own copy
+  from EE2K\modes\<mode> (made by modes/make_modes.py from the game's two files).
+  - Fast Start: the game's start plus three houses and a barracks (PlaceUnit at fixed spots; a granary there crashed
+    the game, and PlaceUnitInRing is not used by the game's own maps and also crashed it).
+  - Nomad: no Capitol; each citizen at its own spot 3 to 7 tiles from the start (farther spots are dropped).
+  - Regicide: a king (the hero "Alexander the Great", h1-4) next to the Capitol.
+- Regicide's rule (modes_frame, on the game's thread): each player's king is the hero found in his units in the
+  first seconds; when that unit is gone from his units (killed or converted), his player is out: this PC's own
+  player through the game's own Resign (an EEMResign message to everyone, as the in-game menu sends it), a computer
+  player in single player through the resign's own steps for that player (0x52e2b7, then 0x55bcea(2)). A notice
+  tells everyone.
+- Single player only in this version: in a network game each PC generates the map, so all need the same mode
+  before Re-Vision can send the host's choice; the list says so there and Standard is used.
+
+## v3.9.7 - clearer minimap, Discord status
+
+- Minimap: the players' dots live in the game's 64 x 64 layer over the map (black for unexplored land, clear for
+  explored, a player's colour for units and buildings, softer colours for forest and food). Those dots are now
+  taken out before the layer is smoothed and drawn back as sharp squares, one texel larger, with a dark edge in a
+  darkened version of their colour; forest and food stay soft. `[Renderer] MinimapDots=0` turns it off.
+  `[Debug] MinimapDump=1` writes the game's two minimap pictures every 10 s (ee2k_minimap_128.raw / _64.raw, BGRA).
+- Production queues: checked in a match; the queued count shows in the larger queue font of 3.9.
+- Discord status (discord.c): over Discord's local pipe (discord-ipc-0..9) a handshake with `[Discord] ClientId`,
+  then SET_ACTIVITY when the text changes: the age ("Bronze Age"), "Single player / Multiplayer · N players" and
+  the match's start (game time over game speed, so a loaded game shows its real length), or "In the menus". Tried
+  again every 30 s while Discord is not running. Only "Empire Earth.exe" without neoee.dll (NeoEE has its own
+  status) unless `OnNeoEE=1`; `Status=0` turns it off; no ClientId, no status.
+
 ## v3.9.6 - a cleaner top bar
 
 - The match time moved from the match block to the top bar: a clock and the time on the left epoch bookend,
