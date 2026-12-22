@@ -15,7 +15,9 @@ The build was made on Linux, with the Windows programs cross-compiled and tested
 | `src/theme/` | The "Age Timeline" interface art (SVG drawn in Python, rendered with Playwright / Chromium). |
 | `src/build_mod.py` and friends | Build the interface database and textures from your own copy of the game. |
 | `src/rules/` | The Engineer rules (`dbtechtree.dat`), made from the game's own file. |
-| `src/re/` | A small disassembly helper used while working out the game's internals. |
+| `src/tools/` | Generators for the tech tree, the wiki, the HD icons and (`maps/`) the Random Map page's painted map pictures. |
+| `tools/dev/` | Development helpers: a small disassembler, a NeoEE probe, a fake UPnP router (`fake_igd.py`) and the AoC texture matcher. |
+| `src/version.h` | The one place the version lives (launcher, renderer and Setup read it). `RV_LABEL_A` names a release candidate; delete it for a final release. |
 
 ## Tools
 
@@ -56,4 +58,4 @@ makensis -DPKG=<package folder> src/setup/setup.nsi
 
 ## Testing in Wine
 
-The renderer writes everything it does to `ee2k_renderer.log` next to the game. `fake_igd.py` is a small UPnP router for testing the automatic port opening without a real router.
+The renderer writes everything it does to `ee2k_renderer.log` next to the game. `tools/dev/fake_igd.py` is a small UPnP router for testing the automatic port opening without a real router.
